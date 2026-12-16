@@ -1,0 +1,17 @@
+{
+    "IGUI_ImpactShake_Title": "Impact Shake",
+    "IGUI_ImpactShake_Enabled": "Тряска камеры",
+    "IGUI_ImpactShake_Enabled_tooltip": "Тряска камеры при выстрелах, ударах в ближнем бою и полученном уроне. Нужен патч камеры из README мода.",
+    "IGUI_ImpactShake_Intensity": "Общая сила",
+    "IGUI_ImpactShake_Intensity_tooltip": "Множитель для всех видов тряски: 100 — обычная, 200 — вдвое сильнее, 0 выключает её.",
+    "IGUI_ImpactShake_Shots": "Тряска при выстрелах",
+    "IGUI_ImpactShake_Shots_tooltip": "Чем громче оружие, тем сильнее: дробовик сильнее пистолета, с глушителем слабее.",
+    "IGUI_ImpactShake_Recoil": "Отдача",
+    "IGUI_ImpactShake_Recoil_tooltip": "Короткий толчок камеры назад от направления выстрела.",
+    "IGUI_ImpactShake_Melee": "Тряска при ударах",
+    "IGUI_ImpactShake_Melee_tooltip": "Только попавшие удары; сильный удар трясёт сильнее, толчок слабее.",
+    "IGUI_ImpactShake_Damage": "Тряска при получении урона",
+    "IGUI_ImpactShake_Damage_tooltip": "Атаки зомби, падения, аварии и другой резкий урон. Медленный урон вроде кровотечения не трясёт.",
+    "IGUI_ImpactShake_Strength": "    Сила",
+    "IGUI_ImpactShake_NoPatch": "Impact Shake: патч камеры не установлен, тряски не будет"
+}

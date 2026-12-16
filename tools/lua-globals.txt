@@ -1,0 +1,13 @@
+# Globals the mod may use (tools/LuaCheck.java). Anything else is reported as an error: usually a
+# typo or a forgotten local. Add a name here only after checking it is a real global in 42.23.
+
+# our own
+ImpactShake
+
+# Lua standard library (Kahlua)
+error ipairs pairs pcall print require tostring tonumber type setmetatable
+math string table
+
+# game Lua API
+Events PZAPI IsoCamera ZombRandFloat instanceof
+getSpecificPlayer getText getTimestampMs isGamePaused getGameSpeed

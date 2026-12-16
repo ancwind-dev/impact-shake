@@ -1,0 +1,17 @@
+{
+    "IGUI_ImpactShake_Title": "Impact Shake",
+    "IGUI_ImpactShake_Enabled": "Camera shake",
+    "IGUI_ImpactShake_Enabled_tooltip": "Shake the camera on gunshots, melee hits and damage taken. Needs the camera patch from the mod's README.",
+    "IGUI_ImpactShake_Intensity": "Overall intensity",
+    "IGUI_ImpactShake_Intensity_tooltip": "Scales every shake: 100 is normal, 200 is double, 0 turns it off.",
+    "IGUI_ImpactShake_Shots": "Shake on gunshots",
+    "IGUI_ImpactShake_Shots_tooltip": "Louder guns shake harder: shotguns more than pistols, suppressed guns less.",
+    "IGUI_ImpactShake_Recoil": "Recoil kick",
+    "IGUI_ImpactShake_Recoil_tooltip": "A short push of the camera back from where you shoot.",
+    "IGUI_ImpactShake_Melee": "Shake on melee hits",
+    "IGUI_ImpactShake_Melee_tooltip": "Only hits that land shake; harder hits shake more, shoves less.",
+    "IGUI_ImpactShake_Damage": "Shake on damage taken",
+    "IGUI_ImpactShake_Damage_tooltip": "Zombie attacks, falls, crashes and other sudden damage. Slow damage like bleeding does not shake.",
+    "IGUI_ImpactShake_Strength": "    Strength",
+    "IGUI_ImpactShake_NoPatch": "Impact Shake: camera patch not installed, no shake"
+}
