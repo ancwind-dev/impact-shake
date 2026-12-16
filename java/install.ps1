@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     .\install.ps1              copy impactshake-agent.jar to <game>\impactshake\ and add
-                               "-javaagent:impactshake/impactshake-agent.jar" at the END of vmArgs in
-                               ProjectZomboid64.json (after other agents such as pzopt: see below)
+                               "-javaagent:impactshake/impactshake-agent.jar" to vmArgs in
+                               ProjectZomboid64.json, after every other -javaagent (such as pzopt's)
     .\install.ps1 -Uninstall   take both out again
 
     No game file is replaced: the agent adds a few methods to the game's IsoCamera in memory while the
@@ -16,18 +16,64 @@
     file before the change is kept as ProjectZomboid64.json.impactshake-backup.
     A Steam update or "Verify integrity of game files", and tools that rewrite this file (pzopt), may
     drop the line, or put another agent after ours: then the mod says "camera patch not installed" in
-    game; run this script again (it also moves our line back to the end).
+    game; run this script again (it also moves our line behind the other agents). pzopt adding its own
+    -D/-XX flags after our line on every launch is fine: only the order of the agents matters.
 
     The jar is taken from next to this script, or from java\build after build.ps1.
-    PZ_DIR overrides the game folder (default: Steam's default library).
+
+    The game folder is found in every Steam library (Steam's libraryfolders.vdf). To point at it
+    yourself: .\install.ps1 -GameDir "D:\Games\ProjectZomboid" (or set PZ_DIR).
+    Players can simply double-click Install.bat / Uninstall.bat next to this script.
 #>
-param([switch]$Uninstall)
+param([switch]$Uninstall, [string]$GameDir)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$pzDir = if ($env:PZ_DIR) { $env:PZ_DIR } else { 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid' }
+
+trap {
+    $e = $_.Exception
+    while ($e.InnerException) { $e = $e.InnerException }
+    if ($e -is [System.UnauthorizedAccessException]) {
+        Write-Host ''
+        Write-Host 'No permission to write into the game folder.' -ForegroundColor Red
+        Write-Host 'Right-click Install.bat and choose "Run as administrator".' -ForegroundColor Red
+    } else {
+        Write-Host ''
+        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    }
+    exit 1
+}
+
+# Project Zomboid folders in all Steam libraries.
+function Find-GameDirs {
+    $steamDirs = @()
+    foreach ($key in 'HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam') {
+        try {
+            $p = Get-ItemProperty -LiteralPath $key -ErrorAction Stop
+            foreach ($v in @($p.SteamPath, $p.InstallPath)) { if ($v) { $steamDirs += ($v -replace '/', '\') } }
+        } catch { }
+    }
+    $steamDirs += 'C:\Program Files (x86)\Steam', 'C:\Program Files\Steam'
+    $libraries = @()
+    foreach ($steam in ($steamDirs | Select-Object -Unique)) {
+        $libraries += $steam
+        $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
+        if (Test-Path -LiteralPath $vdf) {
+            foreach ($m in [regex]::Matches([System.IO.File]::ReadAllText($vdf), '"path"\s+"([^"]+)"')) {
+                $libraries += $m.Groups[1].Value -replace '\\\\', '\'
+            }
+        }
+    }
+    $libraries | Select-Object -Unique | ForEach-Object { Join-Path $_ 'steamapps\common\ProjectZomboid' } |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'ProjectZomboid64.json') } | Select-Object -Unique
+}
+
+$pzDir = if ($GameDir) { $GameDir } elseif ($env:PZ_DIR) { $env:PZ_DIR } else { @(Find-GameDirs) | Select-Object -First 1 }
+if (-not $pzDir -or -not (Test-Path -LiteralPath (Join-Path $pzDir 'ProjectZomboid64.json'))) {
+    throw 'Project Zomboid (ProjectZomboid64.json) not found. Run: .\install.ps1 -GameDir "<folder with ProjectZomboid64.exe>"'
+}
+Write-Host "Game folder: $pzDir"
 $json = Join-Path $pzDir 'ProjectZomboid64.json'
-if (-not (Test-Path -LiteralPath $json)) { throw "Game not found: $json (set PZ_DIR)" }
 
 $agentDir = Join-Path $pzDir 'impactshake'
 $arg = '-javaagent:impactshake/impactshake-agent.jar'
@@ -97,13 +143,26 @@ Write-Host "Copied the agent to $agentDir"
 
 if (-not (Test-Json $text)) { throw "$json is not valid JSON, not touching it" }
 $original = $text
+
+# Our agent must come AFTER every other -javaagent: agents transform classes in this order, and an
+# agent that ships its own whole IsoCamera (pzopt does) would otherwise throw away the methods we add.
+# Other arguments after ours do not matter (pzopt appends its own -D/-XX flags on every launch).
+$vmArgs = @(($text | ConvertFrom-Json).vmArgs)
+$ours = [Array]::IndexOf($vmArgs, $arg)
+$lastOther = -1
+for ($i = 0; $i -lt $vmArgs.Count; $i++) {
+    if ($vmArgs[$i] -like '-javaagent:*' -and $vmArgs[$i] -ne $arg) { $lastOther = $i }
+}
+if ($ours -ge 0 -and $ours -gt $lastOther) {
+    Write-Host "$json already has $arg after the other agents"
+    Write-Host 'ImpactShake camera patch installed. Start the game through Steam as usual.'
+    return
+}
 if ($text.Contains($arg)) {
-    # Already there: take it out and add it again at the end, after any agent added since (pzopt).
+    # There, but before another agent: take it out and add it again at the end.
     $text = Remove-Arg $text
     if ($null -eq $text) { throw "Could not move $arg to the end of vmArgs in $json; do it by hand" }
 }
-# Our agent goes LAST: agents transform classes in this order, and an agent that ships its own whole
-# IsoCamera (pzopt does) would otherwise throw away the methods we add.
 $end = Find-TopVmArgsEnd $text
 if ($end -lt 0) { throw "No top-level vmArgs in $json; add `"$arg`" to it by hand" }
 $last = $end - 1
@@ -118,11 +177,7 @@ if ($text[$last] -eq '[') {
     $new = $text.Substring(0, $last + 1) + ',' + $nl + $indent + '"' + $arg + '"' + $text.Substring($last + 1)
 }
 if (-not (Test-Json $new)) { throw "Editing $json would break it; add `"$arg`" to the end of its vmArgs by hand" }
-if ($new -ne $original) {
-    if (-not $original.Contains($arg)) { Copy-Item -Force -LiteralPath $json -Destination "$json.impactshake-backup" }
-    [System.IO.File]::WriteAllText($json, $new, $utf8)
-    Write-Host "Added $arg at the end of vmArgs in $json (backup: $json.impactshake-backup)"
-} else {
-    Write-Host "$json already has $arg at the end of vmArgs"
-}
+if (-not $original.Contains($arg)) { Copy-Item -Force -LiteralPath $json -Destination "$json.impactshake-backup" }
+[System.IO.File]::WriteAllText($json, $new, $utf8)
+Write-Host "Added $arg at the end of vmArgs in $json (backup: $json.impactshake-backup)"
 Write-Host 'ImpactShake camera patch installed. Start the game through Steam as usual.'

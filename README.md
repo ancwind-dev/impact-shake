@@ -1,97 +1,228 @@
-# Impact Shake (Project Zomboid 42.23)
+# Impact Shake
 
-Тряска камеры при выстрелах, ударах в ближнем бою и полученном уроне.
+Мод для **Project Zomboid (Build 42.23 и новее)**: камера трясётся, когда вы стреляете,
+попадаете по врагу в ближнем бою или получаете урон.
 
-## Почему старый мод перестал работать
+- **Выстрелы:** чем громче оружие, тем сильнее тряска. Дробовик трясёт сильнее пистолета,
+  оружие с глушителем — слабее. Камеру коротко толкает отдачей назад.
+- **Удары:** трясёт только при попадании, сильный удар сильнее, толчок слабее.
+- **Полученный урон:** атаки зомби, падения, аварии. Кровотечение и голод не трясут.
+- Всё настраивается или выключается в игре. Языки: русский, английский.
 
-Наш старый способ (Viewbob Java) подкладывал в папку игры свой `zombie/iso/IsoCamera.class` с методами
+> *English instructions are [below](#english).*
+
+---
+
+## Установка
+
+> ⚠️ **Нужны обе части: сам мод и патч камеры.** Без патча мод ничего не делает:
+> в игре камеру иначе не сдвинуть, а старый способ с заменой файлов игра с версии 42.23 больше не пускает.
+
+### 1. Скачайте архив
+
+Откройте раздел **[Releases](../../releases)** (справа на странице репозитория) и скачайте
+`ImpactShake-v….zip` из последнего релиза.
+
+> Зелёная кнопка **Code → Download ZIP** скачивает исходники — в них нет готового патча.
+> Нужен архив именно из **Releases**.
+
+Распакуйте архив. Внутри три вещи: папка `ImpactShake`, папка `camera-patch` и `HOW-TO-INSTALL.txt`.
+
+### 2. Положите мод в папку модов
+
+1. Нажмите `Win + R`, вставьте `%USERPROFILE%\Zomboid\mods` и нажмите Enter.
+2. Скопируйте туда папку **`ImpactShake`** из архива.
+
+Должен получиться путь `…\Zomboid\mods\ImpactShake\42\mod.info`.
+Если вместо этого вышло `…\mods\ImpactShake\ImpactShake\…`, вы вложили папку в саму себя — поднимите её на уровень выше.
+
+### 3. Установите патч камеры
+
+1. **Закройте игру.**
+2. Откройте папку `camera-patch` и **дважды щёлкните `Install.bat`**.
+3. Должно появиться `ImpactShake camera patch installed` и `Done`. Нажмите любую клавишу, чтобы закрыть окно.
+
+Установщик сам найдёт игру в любой библиотеке Steam.
+
+### 4. Включите мод
+
+Запустите игру **через Steam, как обычно**. В главном меню откройте **Моды**, включите **Impact Shake**
+и загрузите или начните игру. Постреляйте — камера должна трястись.
+
+---
+
+## Настройки
+
+**Настройки → Моды → Impact Shake**:
+
+| Настройка | Что делает |
+|---|---|
+| Тряска камеры | включает и выключает всё |
+| Общая сила | множитель для всего: 100 — обычная, 200 — вдвое сильнее, 0 — выключено |
+| Тряска при выстрелах / Сила | выстрелы и их сила |
+| Отдача | толчок камеры назад при выстреле |
+| Тряска при ударах / Сила | удары в ближнем бою |
+| Тряска при получении урона / Сила | когда бьют вас |
+
+Настройки у каждого игрока свои.
+
+---
+
+## Если что-то не работает
+
+**В игре над персонажем надпись «патч камеры не установлен».**
+Патч не стоит или слетел. Так бывает после обновления игры, после «Проверки целостности файлов» в Steam
+и после переустановки pzopt. Закройте игру и снова запустите `Install.bat`.
+
+**`Install.bat` пишет `No permission to write into the game folder`.**
+Щёлкните `Install.bat` правой кнопкой → **Запуск от имени администратора**.
+
+**Синее окно «Windows защитила ваш компьютер».**
+Так Windows реагирует на любые скачанные `.bat`-файлы. Нажмите **Подробнее → Выполнить в любом случае**.
+
+**`Install.bat` пишет `Project Zomboid … not found`.**
+Установщик не нашёл игру сам. Тогда:
+
+1. В Steam: правой кнопкой по Project Zomboid → **Управление → Просмотреть локальные файлы**.
+   Откроется папка игры, в ней лежит `ProjectZomboid64.exe`.
+2. Скопируйте путь из адресной строки Проводника.
+3. Откройте PowerShell в папке `camera-patch` (`Shift` + правый клик по пустому месту → «Открыть окно PowerShell здесь»)
+   и выполните, подставив свой путь:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameDir "D:\SteamLibrary\steamapps\common\ProjectZomboid"
+   ```
+
+**Мод включён, патч стоит, а тряски нет.**
+Проверьте, что в настройках мода включена «Тряска камеры» и «Общая сила» не равна 0.
+Если не помогло, запустите игру через `ProjectZomboid64ShowConsole.bat` в папке игры.
+При запуске должна быть строка `ImpactShake agent: IsoCamera patched`, а при входе в мир —
+`ImpactShake: camera patch found, shake active`. Этот лог (`%USERPROFILE%\Zomboid\console.txt`)
+пригодится, если будете писать об ошибке в [Issues](../../issues).
+
+**Мультиплеер.**
+Патч нужен каждому игроку, который хочет тряску. Серверу патч не нужен.
+Каждый видит тряску только от своих выстрелов, ударов и полученного урона.
+
+---
+
+## Удаление
+
+1. Закройте игру и дважды щёлкните **`Uninstall.bat`** в папке `camera-patch`.
+2. Удалите папку `%USERPROFILE%\Zomboid\mods\ImpactShake`.
+
+---
+
+## Что делает патч с игрой
+
+Файлы игры патч не заменяет и не меняет:
+
+- кладёт один файл: `<папка игры>\impactshake\impactshake-agent.jar`;
+- добавляет одну строку `-javaagent:impactshake/impactshake-agent.jar` в список `vmArgs`
+  в `ProjectZomboid64.json` (это настройки запуска игры). Копия файла до изменения сохраняется рядом
+  как `ProjectZomboid64.json.impactshake-backup`.
+
+Это **Java-агент** — маленькая программа, которую игра загружает при запуске. Так же подключается,
+например, pzopt. Агент только добавляет в память класс камеры `IsoCamera` несколько методов, через которые
+мод сдвигает камеру. Если с ним что-то не так, игра просто запускается без тряски.
+`Uninstall.bat` убирает и файл, и строку.
+
+**Совместимость с pzopt:** проверена. Наш агент нарочно стоит в списке после pzopt, иначе pzopt стёр бы его методы.
+Повторный запуск `Install.bat` всегда ставит его на нужное место.
+
+**Linux / macOS:** установщик только для Windows. Вручную: положить `impactshake-agent.jar` в папку
+`impactshake` внутри папки игры и добавить строку `"-javaagent:impactshake/impactshake-agent.jar"`
+в конец `vmArgs` файла настроек запуска игры. На этих системах не проверялось.
+
+---
+
+## English
+
+Camera shake for **Project Zomboid 42.23+** on gunshots, melee hits and damage taken.
+
+> ⚠️ **You need both parts: the mod and the camera patch.** Without the patch the mod does nothing.
+
+1. Download `ImpactShake-v….zip` from **[Releases](../../releases)**, not "Code → Download ZIP", which has no patch.
+2. Copy the `ImpactShake` folder to `%USERPROFILE%\Zomboid\mods`
+   (you should get `…\Zomboid\mods\ImpactShake\42\mod.info`).
+3. Close the game, open `camera-patch`, double-click **`Install.bat`**. It finds the game in any Steam library.
+   - "No permission": right-click `Install.bat` → *Run as administrator*.
+   - "Windows protected your PC": *More info* → *Run anyway*.
+   - Game not found: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameDir "<game folder>"`.
+4. Start the game through Steam, enable **Impact Shake** in *Mods*. Settings: *Options → Mods → Impact Shake*.
+
+If the game shows "camera patch not installed" (after a game update or Steam's file check), run `Install.bat` again.
+To remove: `Uninstall.bat`, then delete the mod folder. The patch replaces no game file: it adds
+`impactshake\impactshake-agent.jar` and one `-javaagent` line to `ProjectZomboid64.json`, which `Uninstall.bat` removes.
+Every player who wants the shake needs it; a server does not.
+
+---
+
+## Для разработчиков
+
+### Почему старый мод (Viewbob Java) перестал работать
+
+Старый способ подкладывал в папку игры свой `zombie/iso/IsoCamera.class` с методами
 `GetDeferedX/SetDeferedXY`, а Lua через них двигал камеру. В 42.23 это сломано сразу в трёх местах:
 
 1. **`projectzomboid.jar` теперь подписан** (`META-INF/PROJECTZ.SF`). JVM не даёт загрузить
    неподписанный класс в пакет `zombie.iso`, где остальные классы подписаны:
-   `SecurityException: signer information does not match`. Подменить класс файлом больше нельзя.
+   `SecurityException: signer information does not match`.
 2. Поля переименованы: `DeferedX` → `deferedX`, `Core.TileScale` → `tileScale`,
-   `GameClient.bClient` → `client`, `getPlayerNum()` → `getIndex()` и т.д. Старый класс падал бы и сам.
+   `GameClient.bClient` → `client`, `getPlayerNum()` → `getIndex()` и т.д.
 3. Переводы теперь в JSON (`Translate/EN/IG_UI.json`), старые `IG_UI_EN.txt` игра не читает.
 
-## Как теперь
+### Как устроено
 
-- **Java-агент** (`java/`): маленький `impactshake-agent.jar`, подключается строкой
-  `-javaagent:impactshake/impactshake-agent.jar` в `ProjectZomboid64.json` (так же, как pzopt).
-  При запуске игры он добавляет в её `IsoCamera` несколько статических методов прямо в памяти;
-  файлы игры не меняются, подпись не нарушается. Методы видны из Lua:
-  - `IsoCamera.getShakeOffsetX(playerIndex)`, `IsoCamera.getShakeOffsetY(playerIndex)`
-  - `IsoCamera.setShakeOffset(playerIndex, x, y)` — смещение камеры в тайлах (`PlayerCamera.deferedX/Y`;
-    игра это поле только читает при отрисовке)
-  - `IsoCamera.getImpactShakeVersion()`
-  - старые `GetDeferedX/GetDeferedY/SetDeferedXY` — для совместимости с Viewbob
-- **Lua-мод** (`mod/`): ловит события и трясёт камеру.
-  - выстрел — `OnWeaponSwingHitPoint` (момент выстрела), сила по громкости оружия
-    (`SoundRadius`): дробовик сильнее пистолета, с глушителем слабее; плюс короткая «отдача» назад;
-  - удар — `OnWeaponHitCharacter`, только если попал; сильнее при большем уроне, толчок слабее;
-  - урон по себе — резкое падение здоровья (зомби, падение, авария); кровотечение и голод не трясут.
-  - тряска «trauma»-модель: события копят травму 0..1, она спадает, смещение = травма² × плавный шум.
-  - мод трогает только свою долю смещения: если другой мод тоже двигает камеру (Viewbob), его доля сохраняется.
-  - сплитскрин работает (у каждого игрока своя камера), в мультиплеере трясёт только свои выстрелы/удары.
-- Настройки: **Options → Mods → Impact Shake** (вкл/выкл, общая сила и сила каждого вида, отдача).
-- Без агента мод ничего не делает и один раз пишет над персонажем «патч камеры не установлен».
+- **Агент** (`java/src/impactshake/Agent.java`) через `java.lang.classfile` добавляет в `IsoCamera`
+  статические методы-переходники в `CameraHooks`. `IsoCamera` открыт для Lua, поэтому методы видны как:
+  - `IsoCamera.getShakeOffsetX(playerIndex)`, `IsoCamera.getShakeOffsetY(playerIndex)`;
+  - `IsoCamera.setShakeOffset(playerIndex, x, y)` — смещение камеры в тайлах (`PlayerCamera.deferedX/Y`,
+    игра это поле только читает при отрисовке);
+  - `IsoCamera.getImpactShakeVersion()`;
+  - `GetDeferedX/GetDeferedY/SetDeferedXY` — для совместимости с Viewbob.
+- **Lua** (`mod/42/media/lua/client/ImpactShake/`) работает по модели «trauma»:
+  события копят травму 0..1, она спадает со временем, смещение = травма² × плавный шум + отдача.
+  Мод меняет только свою долю смещения, доля других модов сохраняется.
+  - выстрел — `OnWeaponSwingHitPoint`;
+  - удар — `OnWeaponHitCharacter`;
+  - урон — резкое падение `getOverallBodyHealth()`, кроме ускорения времени и сна.
+- API для других модов: `ImpactShake.addShake(playerIndex, amount[, kickX, kickY])`.
+  Тест из Lua-консоли (debug): `ImpactShake.test()`.
 
-## Установка
+### Сборка
 
-Нужна JDK 25 только для сборки (у тебя: `%USERPROFILE%\tools\jdk-25`).
+Нужны JDK 25+ (`IMPACTSHAKE_JDK`, `JAVA_HOME` или `%USERPROFILE%\tools\jdk-25`) и установленная игра.
 
-```powershell
-.\java\build.ps1
-```
+| Команда | Что делает |
+|---|---|
+| `.\java\build.ps1` | собирает `java\build\impactshake-agent.jar` и тестирует его на настоящем `projectzomboid.jar`: агент патчит `IsoCamera`, затем Lua мода гоняется в Kahlua с фейковым игроком (выстрел, удар, промах, урон, кровотечение, ускорение, чужой выстрел, выключение, смерть) |
+| `.\java\install.ps1` / `-Uninstall` | ставит или убирает агент в игре (то же, что `Install.bat`) |
+| `.\deploy.ps1` | проверяет Lua компилятором игры и копирует мод в `%USERPROFILE%\Zomboid\mods` |
+| `.\deploy.ps1 -Workshop` | готовит копию для Steam Workshop (с `camera-patch` внутри) |
+| `.\package.ps1` | собирает архив для релиза `dist\ImpactShake-v<версия>.zip` |
 
-```powershell
-.\java\install.ps1
-```
+Если игра обновится и поля камеры переименуют, `build.ps1` не соберётся, и это сразу будет видно.
 
-```powershell
-.\deploy.ps1
-```
+### Выпуск релиза
 
-1. `build.ps1` собирает `java\build\impactshake-agent.jar` и сразу тестирует его на настоящем
-   `projectzomboid.jar`: агент патчит `IsoCamera`, затем Lua-код мода гоняется в Kahlua (Lua игры)
-   с фейковым игроком — выстрел, удар, промах, урон, кровотечение, чужой выстрел, выключение, смерть.
-2. `install.ps1` кладёт jar в `<игра>\impactshake\` и добавляет строку агента **в конец** `vmArgs`
-   в `ProjectZomboid64.json` (бэкап: `ProjectZomboid64.json.impactshake-backup`). В конец — потому что
-   pzopt тоже переписывает `IsoCamera` целиком: если наш агент стоит раньше, pzopt затирает наши методы.
-   Откат: `.\java\install.ps1 -Uninstall`.
-3. `deploy.ps1` проверяет Lua компилятором игры и копирует мод в `%USERPROFILE%\Zomboid\mods\ImpactShake`.
-   `.\deploy.ps1 -Workshop` готовит копию для Steam Workshop (с jar и `install.ps1` в папке `camera-patch`).
+1. Поднять `modversion` в `mod/42/mod.info`.
+2. Запустить `.\package.ps1`.
+3. На GitHub: **Releases → Draft a new release**, тег вида `v1.0.0`, прикрепить
+   `dist\ImpactShake-v1.0.0.zip`, опубликовать.
 
-**Другу**: нужен сам мод (Workshop или папка `mods`) и агент: скопировать ему
-`java\build\impactshake-agent.jar` и `java\install.ps1` в одну папку и запустить там `install.ps1`
-(JDK ему не нужна). Серверу агент не нужен.
-
-После обновления игры, проверки файлов в Steam или переустановки pzopt строка агента может пропасть
-(тогда в игре будет сообщение «патч не установлен») — снова запустить `install.ps1`.
-Если игра обновится так, что поля камеры переименуют, `build.ps1` не соберётся — это сразу видно.
-
-## Проверка в игре
-
-- В консоли игры (`ProjectZomboid64ShowConsole.bat`) при запуске должно быть
-  `ImpactShake agent: IsoCamera patched (version 1)`, а при входе в мир —
-  `ImpactShake: camera patch found, shake active`.
-- В debug-режиме в Lua-консоли: `ImpactShake.test()` или `ImpactShake.test(1)` — сильная тряска.
-- Другие моды могут добавлять тряску: `ImpactShake.addShake(playerIndex, 0.5)`.
-
-## Структура
+### Структура
 
 ```
-mod/42/                       сам мод (mod.info, Lua, переводы EN/RU)
-mod/common/                   обязательная для B42 папка
-java/src/impactshake/         Agent.java (агент), CameraHooks.java (что делают методы)
-java/test/                    AgentTest.java + ShakeStubs.lua/ShakeSim.lua (симуляция мода)
-java/build.ps1, install.ps1   сборка+тест, установка/удаление агента
-tools/LuaCheck.java           проверка Lua компилятором игры (из Hivelight)
-deploy.ps1                    копирование мода в Zomboid\mods или Workshop
+mod/42/                        сам мод (mod.info, Lua, переводы EN/RU)
+mod/common/                    обязательная для B42 папка
+java/src/impactshake/          Agent.java (агент), CameraHooks.java (что делают методы)
+java/test/                     AgentTest.java + ShakeStubs.lua/ShakeSim.lua (симуляция мода)
+java/build.ps1, install.ps1    сборка+тест, установка/удаление агента
+java/Install.bat, Uninstall.bat  то же для игроков, двойным щелчком
+release/HOW-TO-INSTALL.txt     краткая инструкция в архив релиза
+tools/LuaCheck.java            проверка Lua компилятором игры
+deploy.ps1, package.ps1        копирование мода, сборка архива релиза
 ```
 
-В репозитории нет:
-- `java/build/` — собранного `impactshake-agent.jar`. Его делает `java\build.ps1`; чтобы отдать
-  готовый jar без сборки, его удобно прикладывать к релизу на GitHub (Releases) вместе с `install.ps1`.
-- `references/` — старых модов Viewbob, JDK и декомпилированного кода игры, по которым делался
-  перенос на 42.23. Код игры выкладывать нельзя, а вместе это около 1 ГБ; папка остаётся только локально.
+В репозитории нет `java/build/` и `dist/`: это результаты сборки.

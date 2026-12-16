@@ -1,0 +1,49 @@
+﻿IMPACT SHAKE — Project Zomboid 42.23+
+=====================================
+
+РУССКИЙ
+
+Нужны ОБЕ части: сам мод и патч камеры. Без патча мод ничего не делает.
+
+1. Мод.
+   Скопируйте папку "ImpactShake" из этого архива в
+       %USERPROFILE%\Zomboid\mods
+   (вставьте эту строку в адресную строку Проводника и нажмите Enter).
+   Должно получиться: ...\Zomboid\mods\ImpactShake\42\mod.info
+
+2. Патч камеры.
+   Закройте игру. Откройте папку "camera-patch" и дважды щёлкните Install.bat.
+   Если написано "No permission" — щёлкните Install.bat правой кнопкой ->
+   "Запуск от имени администратора".
+   Если Windows показывает синее окно "Windows защитила ваш компьютер":
+   "Подробнее" -> "Выполнить в любом случае".
+
+3. Запустите игру через Steam, включите мод "Impact Shake" в меню Моды.
+   Настройки: Настройки -> Моды -> Impact Shake.
+
+После обновления игры или "Проверки целостности файлов" в Steam патч может слететь
+(в игре появится надпись "патч камеры не установлен") — просто снова запустите Install.bat.
+
+Удалить патч: Uninstall.bat в папке "camera-patch".
+Патч не меняет файлы игры: он добавляет одну строку в ProjectZomboid64.json
+и кладёт файл impactshake\impactshake-agent.jar в папку игры. Uninstall.bat убирает оба.
+Нужен каждому игроку, который хочет тряску. Серверу не нужен.
+
+
+ENGLISH
+
+You need BOTH parts: the mod and the camera patch. Without the patch the mod does nothing.
+
+1. The mod: copy the "ImpactShake" folder from this archive to %USERPROFILE%\Zomboid\mods
+   (result: ...\Zomboid\mods\ImpactShake\42\mod.info).
+2. The camera patch: close the game, open "camera-patch", double-click Install.bat.
+   "No permission" -> right-click Install.bat -> "Run as administrator".
+   Blue "Windows protected your PC" window -> "More info" -> "Run anyway".
+3. Start the game through Steam, enable "Impact Shake" in Mods.
+   Settings: Options -> Mods -> Impact Shake.
+
+After a game update or Steam's "Verify integrity of game files" the patch may be gone (the game
+shows "camera patch not installed"): run Install.bat again. To remove it: Uninstall.bat.
+No game file is replaced: one line is added to ProjectZomboid64.json and
+impactshake\impactshake-agent.jar is put in the game folder; Uninstall.bat removes both.
+Every player who wants the shake needs it; a server does not.

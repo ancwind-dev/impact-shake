@@ -1,5 +1,6 @@
 # Build output: java\build.ps1 makes it again (and tests it against the installed game)
 java/build/
+dist/
 
 # Old mods, JDKs and decompiled game code used as reference while porting to 42.23.
 # Not ours to publish (game code) and ~1 GB; kept only locally.

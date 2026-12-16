@@ -5,7 +5,7 @@
 .DESCRIPTION
     .\deploy.ps1             copy mod\ to %USERPROFILE%\Zomboid\mods\ImpactShake for testing
     .\deploy.ps1 -Workshop   stage it in %USERPROFILE%\Zomboid\Workshop\ImpactShake for upload
-                             (with the agent jar and install.ps1 in Contents\mods\ImpactShake\camera-patch)
+                             (with the agent jar, Install.bat/Uninstall.bat and install.ps1 in Contents\mods\ImpactShake\camera-patch)
 
     The game loads mods from BOTH Zomboid\mods and Zomboid\Workshop\*\Contents\mods, and two copies of
     the same mod id conflict. Each mode therefore removes the other copy.
@@ -52,7 +52,7 @@ if ($Workshop) {
     Mirror $src $dest
     $patch = Join-Path $dest 'camera-patch'
     New-Item -ItemType Directory -Force -Path $patch | Out-Null
-    Copy-Item -Force -LiteralPath $jar, (Join-Path $root 'java\install.ps1') -Destination $patch
+    Copy-Item -Force -LiteralPath $jar, (Join-Path $root 'java\install.ps1'), (Join-Path $root 'java\Install.bat'), (Join-Path $root 'java\Uninstall.bat') -Destination $patch
     foreach ($f in @('workshop.txt', 'preview.png')) {
         $file = Join-Path $root "workshop\$f"
         if (Test-Path -LiteralPath $file) { Copy-Item -Force -LiteralPath $file -Destination $wsItem }
