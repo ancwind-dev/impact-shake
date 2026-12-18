@@ -16,7 +16,6 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.AccessFlag;
 import java.security.ProtectionDomain;
-import java.util.Set;
 
 /**
  * Java agent (-javaagent:impactshake/impactshake-agent.jar in ProjectZomboid64.json).
@@ -24,13 +23,16 @@ import java.util.Set;
  * Since 42.23 projectzomboid.jar is signed, so a replaced zombie/iso/IsoCamera.class in the game folder
  * no longer loads (SecurityException: signer information does not match). Instead this agent adds a few
  * public static methods to IsoCamera while the game loads it. Each one only calls the method of the same
- * name in {@link CameraHooks}. IsoCamera.update() and updateAll() also get one call at their start,
- * which hands the new offset to the camera. Nothing else in IsoCamera changes, no game file is modified.
+ * name in {@link CameraHooks}. PlayerCamera.center(), where the game works out the camera position on
+ * every camera update, gets one call at its start that hands it the new offset. No game file is modified.
  *
- * If anything goes wrong the class is left as it is: the game runs normally, only without shake.
+ * If IsoCamera cannot be patched the game runs normally, only without shake. If only PlayerCamera cannot,
+ * the shake still works, see CameraHooks.setShakeOffset.
  */
 public final class Agent {
-    private static final String TARGET = "zombie/iso/IsoCamera";
+    private static final String ISO_CAMERA = "zombie/iso/IsoCamera";
+    private static final String PLAYER_CAMERA = "zombie/iso/PlayerCamera";
+    private static final ClassDesc PLAYER_CAMERA_DESC = ClassDesc.of("zombie.iso.PlayerCamera");
     // Not CameraHooks.class: the transformer must not load or link other classes while IsoCamera loads.
     private static final ClassDesc HOOKS = ClassDesc.of("impactshake.CameraHooks");
 
@@ -46,11 +48,10 @@ public final class Agent {
     };
 
     /** Same as CameraHooks.VERSION (not read from there, see HOOKS). */
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
-    /** The game's camera updates (static, no arguments): each starts with CameraHooks.beforeCameraUpdate(). */
-    private static final Set<String> UPDATES = Set.of("update", "updateAll");
-    private static final MethodTypeDesc NO_ARGS = MethodTypeDesc.of(ConstantDescs.CD_void);
+    /** True once PlayerCamera.center() calls CameraHooks.beforeCenter. */
+    static volatile boolean centerHooked;
 
     private Agent() {
     }
@@ -60,47 +61,37 @@ public final class Agent {
             @Override
             public byte[] transform(Module module, ClassLoader loader, String className, Class<?> redefined,
                     ProtectionDomain domain, byte[] bytes) {
-                if (!TARGET.equals(className) || redefined != null) {
+                if (redefined != null) {
                     return null;
                 }
-                try {
-                    byte[] patched = patch(bytes);
-                    System.out.println("ImpactShake agent: IsoCamera patched (version " + VERSION + ")");
-                    return patched;
-                } catch (Throwable t) {
-                    System.err.println("ImpactShake agent: could not patch IsoCamera, camera shake is off: " + t);
-                    return null;
+                if (ISO_CAMERA.equals(className)) {
+                    try {
+                        byte[] patched = patchIsoCamera(bytes);
+                        System.out.println("ImpactShake agent: IsoCamera patched (version " + VERSION + ")");
+                        return patched;
+                    } catch (Throwable t) {
+                        System.err.println("ImpactShake agent: could not patch IsoCamera, camera shake is off: " + t);
+                    }
+                } else if (PLAYER_CAMERA.equals(className)) {
+                    try {
+                        byte[] patched = patchPlayerCamera(bytes);
+                        centerHooked = true;
+                        System.out.println("ImpactShake agent: PlayerCamera patched");
+                        return patched;
+                    } catch (Throwable t) {
+                        System.err.println("ImpactShake agent: could not patch PlayerCamera, offsets are set directly: " + t);
+                    }
                 }
+                return null;
             }
         });
     }
 
-    /** IsoCamera with the METHODS added and the hook at the start of the UPDATES. */
-    static byte[] patch(byte[] bytes) {
+    /** IsoCamera with the METHODS added, each forwarding to the same method in CameraHooks. */
+    static byte[] patchIsoCamera(byte[] bytes) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
-        if (hasMethod(model, "getImpactShakeVersion")) {
-            return bytes; // already patched (agent listed twice?)
-        }
-        for (String name : UPDATES) {
-            if (model.methods().stream().noneMatch(method -> isUpdate(method, name))) {
-                throw new IllegalStateException("IsoCamera." + name + "() not found");
-            }
-        }
-        ClassTransform hookUpdates = ClassTransform.transformingMethodBodies(
-            method -> UPDATES.stream().anyMatch(name -> isUpdate(method, name)),
-            new CodeTransform() {
-                @Override
-                public void atStart(CodeBuilder code) {
-                    code.invokestatic(HOOKS, "beforeCameraUpdate", NO_ARGS);
-                }
-
-                @Override
-                public void accept(CodeBuilder code, CodeElement element) {
-                    code.with(element);
-                }
-            });
-        return classFile.transformClass(model, hookUpdates.andThen(ClassTransform.endHandler(builder -> {
+        return classFile.transformClass(model, ClassTransform.endHandler(builder -> {
             for (Object[] method : METHODS) {
                 String name = (String) method[0];
                 if (hasMethod(model, name)) {
@@ -108,12 +99,34 @@ public final class Agent {
                 }
                 addForwarder(builder, name, (MethodTypeDesc) method[1]);
             }
-        })));
+        }));
     }
 
-    private static boolean isUpdate(MethodModel method, String name) {
-        return method.methodName().equalsString(name) && method.methodTypeSymbol().equals(NO_ARGS)
-            && method.flags().has(AccessFlag.STATIC);
+    /** PlayerCamera with CameraHooks.beforeCenter(this) at the start of center(). */
+    static byte[] patchPlayerCamera(byte[] bytes) {
+        ClassFile classFile = ClassFile.of();
+        ClassModel model = classFile.parse(bytes);
+        if (model.methods().stream().noneMatch(Agent::isCenter)) {
+            throw new IllegalStateException("PlayerCamera.center() not found");
+        }
+        return classFile.transformClass(model, ClassTransform.transformingMethodBodies(Agent::isCenter, new CodeTransform() {
+            @Override
+            public void atStart(CodeBuilder code) {
+                code.aload(0);
+                code.invokestatic(HOOKS, "beforeCenter", MethodTypeDesc.of(ConstantDescs.CD_void, PLAYER_CAMERA_DESC));
+            }
+
+            @Override
+            public void accept(CodeBuilder code, CodeElement element) {
+                code.with(element);
+            }
+        }));
+    }
+
+    private static boolean isCenter(MethodModel method) {
+        return method.methodName().equalsString("center")
+            && method.methodTypeSymbol().equals(MethodTypeDesc.of(ConstantDescs.CD_void))
+            && !method.flags().has(AccessFlag.STATIC);
     }
 
     private static boolean hasMethod(ClassModel model, String name) {

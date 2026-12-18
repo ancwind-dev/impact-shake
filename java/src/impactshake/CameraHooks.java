@@ -10,15 +10,18 @@ import zombie.iso.PlayerCamera;
  * PlayerCamera.deferedX/deferedY is an offset in tiles that the renderer adds to the camera centre.
  * The game only reads it and never writes it, so it is free for shake.
  *
- * A new offset is kept here until the game's next camera update (see {@link #beforeCameraUpdate}). The
- * update puts the offset into the position the world is drawn at, while characters are drawn with
- * deferedX/Y itself. If it changed between two updates, characters would slide over the ground until the
- * next one. The stock game updates the camera every frame, but pzopt's "Fixed simulation interval" does
- * so only on some frames.
+ * A new offset is kept here until the game's next camera update (see {@link #beforeCenter}). The update
+ * puts the offset into the position the world is drawn at, while characters are drawn with deferedX/Y
+ * itself. If it changed between two updates, characters would slide over the ground until the next one.
+ * The stock game updates the camera every frame, but pzopt's "Fixed simulation interval" does so only on
+ * some frames.
+ *
+ * The update is PlayerCamera.center(), not IsoCamera.update()/updateAll(): in normal play IsoPlayer calls
+ * PlayerCamera.update() itself, IsoCamera's two only run while paused or dead.
  */
 public final class CameraHooks {
     /** Raised when the Lua side needs something new from the agent. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     // Offsets set since the last camera update. Lua and the camera update both run on the game thread.
     private static final int MAX_PLAYERS = 4;
@@ -29,15 +32,13 @@ public final class CameraHooks {
     private CameraHooks() {
     }
 
-    /** Called by the agent's patch at the start of IsoCamera.update() and updateAll(). */
-    public static void beforeCameraUpdate() {
-        for (int i = 0; i < MAX_PLAYERS; i++) {
-            if (pending[i]) {
-                pending[i] = false;
-                PlayerCamera camera = IsoCamera.cameras[i];
-                camera.deferedX = pendingX[i];
-                camera.deferedY = pendingY[i];
-            }
+    /** Called by the agent's patch at the start of PlayerCamera.center(). */
+    public static void beforeCenter(PlayerCamera camera) {
+        int i = camera.playerIndex;
+        if (i >= 0 && i < MAX_PLAYERS && pending[i] && camera == IsoCamera.cameras[i]) {
+            pending[i] = false;
+            camera.deferedX = pendingX[i];
+            camera.deferedY = pendingY[i];
         }
     }
 
@@ -71,7 +72,13 @@ public final class CameraHooks {
 
     /** Moves the camera from its next update on. */
     public static void setShakeOffset(int playerIndex, float x, float y) {
-        if (camera(playerIndex) == null || !Float.isFinite(x) || !Float.isFinite(y)) {
+        PlayerCamera camera = camera(playerIndex);
+        if (camera == null || !Float.isFinite(x) || !Float.isFinite(y)) {
+            return;
+        }
+        if (!Agent.centerHooked) { // nobody would pick it up: set it now, right for a camera updated every frame
+            camera.deferedX = x;
+            camera.deferedY = y;
             return;
         }
         pendingX[playerIndex] = x;

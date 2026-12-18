@@ -16,7 +16,7 @@ require "ImpactShake/Options"
 
 local IS = ImpactShake
 
-IS.PATCH_VERSION = 2
+IS.PATCH_VERSION = 3
 
 -- Tuning (tiles, seconds). Settings in Options > Mods scale the event strengths.
 IS.Tuning = {

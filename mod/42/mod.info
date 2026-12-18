@@ -1,7 +1,7 @@
 name=Impact Shake
 id=ImpactShake
 author=anchorwind
-modversion=1.1.0
+modversion=1.1.1
 versionMin=42.23
 description=Camera shake on gunshots, melee hits and damage taken. Needs the camera patch (IsoCamera) from the mod's README; without it the mod does nothing. Settings in Options > Mods.
 tags=Build 42
