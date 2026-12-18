@@ -42,7 +42,7 @@ Remove-Item -Recurse -Force -LiteralPath $classes, $manifest
 
 # from the game folder: Kahlua reads stdlib.lua from the working directory
 Push-Location -LiteralPath $pzDir
-try { & (Join-Path $jdk 'bin\java.exe') "-javaagent:$jar" -cp $pzJar (Join-Path $root 'test\AgentTest.java') (Split-Path -Parent $root) }
+try { & (Join-Path $jdk 'bin\java.exe') "-javaagent:$jar" --enable-native-access=ALL-UNNAMED -cp $pzJar (Join-Path $root 'test\AgentTest.java') (Split-Path -Parent $root) }
 finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { throw 'AgentTest failed: do not install this build' }
 Write-Host "Built $jar"

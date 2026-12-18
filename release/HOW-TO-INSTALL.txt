@@ -21,8 +21,10 @@
 3. Запустите игру через Steam, включите мод "Impact Shake" в меню Моды.
    Настройки: Настройки -> Моды -> Impact Shake.
 
+Обновление мода: замените папку "ImpactShake" и снова запустите Install.bat из нового архива.
+
 После обновления игры или "Проверки целостности файлов" в Steam патч может слететь
-(в игре появится надпись "патч камеры не установлен") — просто снова запустите Install.bat.
+(в игре появится надпись "патч камеры не установлен или устарел") — снова запустите Install.bat.
 
 Удалить патч: Uninstall.bat в папке "camera-patch".
 Патч не меняет файлы игры: он добавляет одну строку в ProjectZomboid64.json
@@ -42,8 +44,10 @@ You need BOTH parts: the mod and the camera patch. Without the patch the mod doe
 3. Start the game through Steam, enable "Impact Shake" in Mods.
    Settings: Options -> Mods -> Impact Shake.
 
+Updating the mod: replace the "ImpactShake" folder and run Install.bat from the new archive again.
+
 After a game update or Steam's "Verify integrity of game files" the patch may be gone (the game
-shows "camera patch not installed"): run Install.bat again. To remove it: Uninstall.bat.
+shows "camera patch missing or outdated"): run Install.bat again. To remove it: Uninstall.bat.
 No game file is replaced: one line is added to ProjectZomboid64.json and
 impactshake\impactshake-agent.jar is put in the game folder; Uninstall.bat removes both.
 Every player who wants the shake needs it; a server does not.

@@ -13,5 +13,5 @@
     "IGUI_ImpactShake_Damage": "Shake on damage taken",
     "IGUI_ImpactShake_Damage_tooltip": "Zombie attacks, falls, crashes and other sudden damage. Slow damage like bleeding does not shake.",
     "IGUI_ImpactShake_Strength": "    Strength",
-    "IGUI_ImpactShake_NoPatch": "Impact Shake: camera patch not installed, no shake"
+    "IGUI_ImpactShake_NoPatch": "Impact Shake: camera patch missing or outdated, no shake. Run Install.bat"
 }

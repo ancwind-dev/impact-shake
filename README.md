@@ -49,6 +49,11 @@
 Запустите игру **через Steam, как обычно**. В главном меню откройте **Моды**, включите **Impact Shake**
 и загрузите или начните игру. Постреляйте — камера должна трястись.
 
+### Обновление с прошлой версии
+
+Скачайте новый архив, замените папку `ImpactShake` в папке модов и **снова запустите `Install.bat`** из нового
+архива. Версии мода и патча должны совпадать: со старым патчем игра покажет «патч камеры не установлен или устарел».
+
 ---
 
 ## Настройки
@@ -70,9 +75,9 @@
 
 ## Если что-то не работает
 
-**В игре над персонажем надпись «патч камеры не установлен».**
-Патч не стоит или слетел. Так бывает после обновления игры, после «Проверки целостности файлов» в Steam
-и после переустановки pzopt. Закройте игру и снова запустите `Install.bat`.
+**В игре над персонажем надпись «патч камеры не установлен или устарел».**
+Патч не стоит, слетел или остался от прошлой версии мода. Так бывает после обновления мода или игры и после
+«Проверки целостности файлов» в Steam. Закройте игру и снова запустите `Install.bat` из последнего архива.
 
 **`Install.bat` пишет `No permission to write into the game folder`.**
 Щёлкните `Install.bat` правой кнопкой → **Запуск от имени администратора**.
@@ -123,12 +128,14 @@
   как `ProjectZomboid64.json.impactshake-backup`.
 
 Это **Java-агент** — маленькая программа, которую игра загружает при запуске. Так же подключается,
-например, pzopt. Агент только добавляет в память класс камеры `IsoCamera` несколько методов, через которые
-мод сдвигает камеру. Если с ним что-то не так, игра просто запускается без тряски.
+например, pzopt. Агент меняет только класс камеры `IsoCamera`, и только в памяти: добавляет несколько методов,
+через которые мод сдвигает камеру, и применяет сдвиг, когда игра обновляет камеру. Если с ним что-то не так, игра просто запускается без тряски.
 `Uninstall.bat` убирает и файл, и строку.
 
 **Совместимость с pzopt:** проверена. Наш агент нарочно стоит в списке после pzopt, иначе pzopt стёр бы его методы.
-Повторный запуск `Install.bat` всегда ставит его на нужное место.
+Повторный запуск `Install.bat` всегда ставит его на нужное место. Обновление pzopt нашу строку не трогает.
+С версии 1.1.0 учтена и опция pzopt «Fixed simulation interval»: раньше с ней персонажи при тряске дрожали бы
+относительно земли.
 
 **Linux / macOS:** установщик только для Windows. Вручную: положить `impactshake-agent.jar` в папку
 `impactshake` внутри папки игры и добавить строку `"-javaagent:impactshake/impactshake-agent.jar"`
@@ -151,7 +158,8 @@ Camera shake for **Project Zomboid 42.23+** on gunshots, melee hits and damage t
    - Game not found: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameDir "<game folder>"`.
 4. Start the game through Steam, enable **Impact Shake** in *Mods*. Settings: *Options → Mods → Impact Shake*.
 
-If the game shows "camera patch not installed" (after a game update or Steam's file check), run `Install.bat` again.
+If the game shows "camera patch missing or outdated" (after a mod or game update, or Steam's file check), run
+`Install.bat` from the latest archive again. To update the mod, replace its folder **and** run the new `Install.bat`.
 To remove: `Uninstall.bat`, then delete the mod folder. The patch replaces no game file: it adds
 `impactshake\impactshake-agent.jar` and one `-javaagent` line to `ProjectZomboid64.json`, which `Uninstall.bat` removes.
 Every player who wants the shake needs it; a server does not.
@@ -179,8 +187,14 @@ Every player who wants the shake needs it; a server does not.
   - `IsoCamera.getShakeOffsetX(playerIndex)`, `IsoCamera.getShakeOffsetY(playerIndex)`;
   - `IsoCamera.setShakeOffset(playerIndex, x, y)` — смещение камеры в тайлах (`PlayerCamera.deferedX/Y`,
     игра это поле только читает при отрисовке);
-  - `IsoCamera.getImpactShakeVersion()`;
+  - `IsoCamera.getImpactShakeVersion()` — версия патча. Мод требует не ниже `PATCH_VERSION` из `Shake.lua`;
+    менять её вместе с `VERSION` в `Agent.java` и `CameraHooks.java`;
   - `GetDeferedX/GetDeferedY/SetDeferedXY` — для совместимости с Viewbob.
+
+  Новое смещение ждёт в `CameraHooks` и попадает в камеру в начале `IsoCamera.update()` / `updateAll()`
+  (туда агент вставляет один вызов). Мир рисуется с позицией, посчитанной при обновлении камеры, а персонажи —
+  прямо с `deferedX/Y`. Если менять поле между обновлениями, они расходятся. В обычной игре камера обновляется
+  каждый кадр, а с `simRateHz` из pzopt — нет.
 - **Lua** (`mod/42/media/lua/client/ImpactShake/`) работает по модели «trauma»:
   события копят травму 0..1, она спадает со временем, смещение = травма² × плавный шум + отдача.
   Мод меняет только свою долю смещения, доля других модов сохраняется.
@@ -208,8 +222,8 @@ Every player who wants the shake needs it; a server does not.
 
 1. Поднять `modversion` в `mod/42/mod.info`.
 2. Запустить `.\package.ps1`.
-3. На GitHub: **Releases → Draft a new release**, тег вида `v1.0.0`, прикрепить
-   `dist\ImpactShake-v1.0.0.zip`, опубликовать.
+3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.0`, прикрепить
+   `dist\ImpactShake-v1.1.0.zip`, опубликовать.
 
 ### Структура
 

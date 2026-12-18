@@ -22,6 +22,15 @@ public class AgentTest {
         if (!ok) throw new AssertionError(what);
     }
 
+    static LuaClosure lua(KahluaTable env, String code) throws Exception {
+        return LuaCompiler.loadstring(code, "AgentTest", env);
+    }
+
+    static void call(LuaClosure closure, KahluaThread thread, KahluaConverterManager converters) {
+        LuaReturn result = new LuaCaller(converters).protectedCall(thread, closure);
+        if (!result.isSuccess()) throw new AssertionError("Lua: " + result.getErrorString() + " " + result.getLuaStackTrace());
+    }
+
     public static void main(String[] args) throws Exception {
         // signed class still loads, from the game jar, with the methods added
         check(IsoCamera.class.getProtectionDomain().getCodeSource().getLocation().toString().endsWith("projectzomboid.jar"), "IsoCamera not from the game jar");
@@ -42,7 +51,7 @@ public class AgentTest {
 
         String lua = String.join("\n",
             "assert(IsoCamera, 'no IsoCamera')",
-            "assert(IsoCamera.getImpactShakeVersion() == 1, 'version')",
+            "assert(IsoCamera.getImpactShakeVersion() == 2, 'version')",
             "IsoCamera.setShakeOffset(1, 0.25, -0.5)",
             "assert(math.abs(IsoCamera.getShakeOffsetX(1) - 0.25) < 1e-6, 'x')",
             "assert(math.abs(IsoCamera.getShakeOffsetY(1) + 0.5) < 1e-6, 'y')",
@@ -56,8 +65,23 @@ public class AgentTest {
         LuaReturn result = new LuaCaller(converters).protectedCall(thread, closure);
         if (!result.isSuccess()) throw new AssertionError("Lua: " + result.getErrorString() + " " + result.getLuaStackTrace());
 
+        // the camera takes a new offset only in its own update (with no players the update itself does nothing)
+        check(IsoCamera.cameras[0].deferedX == 0f && IsoCamera.cameras[1].deferedX == 0f, "offset moved between camera updates");
+        IsoCamera.updateAll();
         check(IsoCamera.cameras[1].deferedX == 0.25f && IsoCamera.cameras[1].deferedY == -0.5f, "camera 1 offset not set");
         check(IsoCamera.cameras[0].deferedX == 0.125f, "camera 0 offset not set");
+        // the single-player update takes it too (it may fail later on: there is no player here)
+        call(lua(env, "IsoCamera.setShakeOffset(0, 0.375, -0.125)"), thread, converters);
+        check(IsoCamera.cameras[0].deferedX == 0.125f, "offset moved before update()");
+        try { IsoCamera.update(); } catch (NullPointerException noGame) { }
+        check(IsoCamera.cameras[0].deferedX == 0.375f && IsoCamera.cameras[0].deferedY == -0.125f, "update() did not take the offset");
+        // an offset another mod writes straight into the camera is seen and kept
+        IsoCamera.cameras[0].deferedX = 0.75f;
+        call(lua(env, "assert(IsoCamera.getShakeOffsetX(0) == 0.75, 'direct write')"), thread, converters);
+        IsoCamera.updateAll();
+        check(IsoCamera.cameras[0].deferedX == 0.75f, "direct write lost");
+        call(lua(env, "IsoCamera.setShakeOffset(0, 0, 0)"), thread, converters);
+        IsoCamera.updateAll();
         System.out.println("AgentTest OK: IsoCamera patched in place, Lua moves the camera offset");
 
         // 2. the mod's own Lua against the patched camera, with a fake player (test/ShakeSim.lua)

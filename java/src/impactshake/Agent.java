@@ -4,6 +4,9 @@ import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
+import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.CodeTransform;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.TypeKind;
 import java.lang.constant.ClassDesc;
@@ -11,7 +14,9 @@ import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.lang.reflect.AccessFlag;
 import java.security.ProtectionDomain;
+import java.util.Set;
 
 /**
  * Java agent (-javaagent:impactshake/impactshake-agent.jar in ProjectZomboid64.json).
@@ -19,7 +24,8 @@ import java.security.ProtectionDomain;
  * Since 42.23 projectzomboid.jar is signed, so a replaced zombie/iso/IsoCamera.class in the game folder
  * no longer loads (SecurityException: signer information does not match). Instead this agent adds a few
  * public static methods to IsoCamera while the game loads it. Each one only calls the method of the same
- * name in {@link CameraHooks}. Nothing else in IsoCamera changes and no game file is modified.
+ * name in {@link CameraHooks}. IsoCamera.update() and updateAll() also get one call at their start,
+ * which hands the new offset to the camera. Nothing else in IsoCamera changes, no game file is modified.
  *
  * If anything goes wrong the class is left as it is: the game runs normally, only without shake.
  */
@@ -40,7 +46,11 @@ public final class Agent {
     };
 
     /** Same as CameraHooks.VERSION (not read from there, see HOOKS). */
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+
+    /** The game's camera updates (static, no arguments): each starts with CameraHooks.beforeCameraUpdate(). */
+    private static final Set<String> UPDATES = Set.of("update", "updateAll");
+    private static final MethodTypeDesc NO_ARGS = MethodTypeDesc.of(ConstantDescs.CD_void);
 
     private Agent() {
     }
@@ -65,19 +75,45 @@ public final class Agent {
         });
     }
 
-    /** IsoCamera with the METHODS added, each forwarding to the same method in CameraHooks. */
+    /** IsoCamera with the METHODS added and the hook at the start of the UPDATES. */
     static byte[] patch(byte[] bytes) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
-        return classFile.transformClass(model, ClassTransform.endHandler(builder -> {
+        if (hasMethod(model, "getImpactShakeVersion")) {
+            return bytes; // already patched (agent listed twice?)
+        }
+        for (String name : UPDATES) {
+            if (model.methods().stream().noneMatch(method -> isUpdate(method, name))) {
+                throw new IllegalStateException("IsoCamera." + name + "() not found");
+            }
+        }
+        ClassTransform hookUpdates = ClassTransform.transformingMethodBodies(
+            method -> UPDATES.stream().anyMatch(name -> isUpdate(method, name)),
+            new CodeTransform() {
+                @Override
+                public void atStart(CodeBuilder code) {
+                    code.invokestatic(HOOKS, "beforeCameraUpdate", NO_ARGS);
+                }
+
+                @Override
+                public void accept(CodeBuilder code, CodeElement element) {
+                    code.with(element);
+                }
+            });
+        return classFile.transformClass(model, hookUpdates.andThen(ClassTransform.endHandler(builder -> {
             for (Object[] method : METHODS) {
                 String name = (String) method[0];
                 if (hasMethod(model, name)) {
-                    continue; // already there (agent listed twice?): never add a duplicate
+                    continue; // the game or another agent has one by this name: never add a duplicate
                 }
                 addForwarder(builder, name, (MethodTypeDesc) method[1]);
             }
-        }));
+        })));
+    }
+
+    private static boolean isUpdate(MethodModel method, String name) {
+        return method.methodName().equalsString(name) && method.methodTypeSymbol().equals(NO_ARGS)
+            && method.flags().has(AccessFlag.STATIC);
     }
 
     private static boolean hasMethod(ClassModel model, String name) {

@@ -13,5 +13,5 @@
     "IGUI_ImpactShake_Damage": "Тряска при получении урона",
     "IGUI_ImpactShake_Damage_tooltip": "Атаки зомби, падения, аварии и другой резкий урон. Медленный урон вроде кровотечения не трясёт.",
     "IGUI_ImpactShake_Strength": "    Сила",
-    "IGUI_ImpactShake_NoPatch": "Impact Shake: патч камеры не установлен, тряски не будет"
+    "IGUI_ImpactShake_NoPatch": "Impact Shake: патч камеры не установлен или устарел, тряски не будет. Запустите Install.bat"
 }
