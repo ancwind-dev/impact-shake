@@ -27,6 +27,10 @@ IS.Tuning = {
     shotTrauma = 0.40,     -- trauma per shot of a "normal" gun (factor 1)
     shotKick = 0.10,       -- recoil kick per shot of a "normal" gun
     shotSoundRef = 130,    -- SoundRadius of a "normal" gun: pistol 100 -> softer, shotgun 200 -> stronger
+    -- .45 guns are quiet in the game (SoundRadius 70, the 9 mm has 100) but kick harder than the 9 mm.
+    -- They count as louder, up to a limit between the 9 mm and the .44 (120).
+    quietAmmo = { ["Base.Bullets45"] = { scale = 1.6, limit = 110 } },
+    toyAmmo = { ["Base.CapGunCap"] = true }, -- toy cap guns: a pop, no recoil, no shake
     meleeTrauma = 0.35,    -- trauma per melee hit at damage ~1
     meleeMultiHitWindow = 150, -- ms: more targets hit by the same swing add only a part
     meleeMultiHitScale = 0.3,
@@ -132,17 +136,35 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Events
 
+-- Item type of the ammo the gun takes ("Base.Bullets45"), or nil.
+local function ammoKey(weapon)
+    local ammo = weapon:getAmmoType()
+    return ammo and ammo:getItemKey() or nil
+end
+
+-- SoundRadius of the gun, which stands for how hard it kicks. Raised for the ammo in T.quietAmmo.
+local function gunLoudness(weapon, ammo)
+    local radius = weapon:getSoundRadius() or T.shotSoundRef
+    local quiet = ammo and T.quietAmmo[ammo]
+    if quiet and radius < quiet.limit then
+        radius = math.min(radius * quiet.scale, quiet.limit)
+    end
+    return radius
+end
+
 -- Fires when an attack connects (the moment a gun fires; for melee also on a miss).
 local function onWeaponSwingHitPoint(character, weapon)
     if not weapon or not weapon:isRanged() then return end
     if not IS.get("shots") then return end
+    local ammo = ammoKey(weapon)
+    if ammo and T.toyAmmo[ammo] then return end
     local index = localPlayerIndex(character)
     if not index then return end
 
     local scale = IS.getScale("shotsStrength")
     if scale <= 0 then return end
     -- louder guns hit harder: pistol ~0.8, rifle ~1.2, shotgun ~1.5; suppressed guns are soft
-    local power = clamp((weapon:getSoundRadius() or T.shotSoundRef) / T.shotSoundRef, 0.5, 1.7)
+    local power = clamp(gunLoudness(weapon, ammo) / T.shotSoundRef, 0.5, 1.7)
     if (weapon:getProjectileCount() or 1) > 1 then power = power * 1.1 end
 
     local kickX, kickY = nil, nil

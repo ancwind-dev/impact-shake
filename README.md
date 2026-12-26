@@ -233,8 +233,8 @@ Every player who wants the shake needs it; a server does not.
 
 1. Поднять `modversion` в `mod/42/mod.info`.
 2. Запустить `.\package.ps1`.
-3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.2`, прикрепить
-   `dist\ImpactShake-v1.1.2.zip`, опубликовать.
+3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.3`, прикрепить
+   `dist\ImpactShake-v1.1.3.zip`, опубликовать.
 
 ### Структура
 

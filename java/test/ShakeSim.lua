@@ -43,6 +43,22 @@ local pistolPeak = measure("pistol", 10)
 assert(pistolPeak > 0 and pistolPeak < shotPeak, "pistol " .. pistolPeak .. " vs shotgun " .. shotPeak)
 frames(200)
 
+-- .45: harder than the 9 mm, softer than the .44, though the game makes it the quietest of the three
+local function peakOf(gun)
+    fire("OnGameStart") -- every gun from the same point of the noise, or the peaks cannot be compared
+    frames(1)
+    fire("OnWeaponSwingHitPoint", player, gun)
+    local peak = measure("gun", 10)
+    frames(200)
+    return peak
+end
+local peak9, peak45, peak44 = peakOf(S.pistol), peakOf(S.pistol45), peakOf(S.pistol44)
+assert(peak9 < peak45 and peak45 < peak44, "9 mm " .. peak9 .. ", .45 " .. peak45 .. ", .44 " .. peak44)
+assert(peakOf(S.quiet45) < peak9, "a suppressed .45 is not soft")
+assert(near(peakOf(S.loud45), peakOf(S.gun150)), "a loud .45 was changed")
+assert(peakOf(S.capGun) == 0, "a toy cap gun shook the camera")
+assert(near(peakOf(S.oddGun), peak9), "a gun without an ammo type does not shake as usual")
+
 -- melee swing that misses: no shake; a hit: shake
 fire("OnWeaponSwingHitPoint", player, S.axe)
 assert(measure("miss", 5) == 0, "melee miss shook")
@@ -85,4 +101,4 @@ assert(x == 0 and y == 0, "camera not restored on death")
 
 assert(near(IsoCamera.GetDeferedX(), 0.5) and near(IsoCamera.GetDeferedY(), -0.25), "the other mod's offset changed")
 
-return string.format("shotgun peak %.3f, pistol peak %.3f tiles", shotPeak, pistolPeak)
+return string.format("shotgun peak %.3f, pistol peak %.3f tiles; 9 mm %.3f < .45 %.3f < .44 %.3f", shotPeak, pistolPeak, peak9, peak45, peak44)

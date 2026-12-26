@@ -77,13 +77,21 @@ function getSpecificPlayer(index)
     return nil
 end
 
-local function weapon(ranged, soundRadius, projectiles)
+local function weapon(ranged, soundRadius, projectiles, ammo)
     return {
         isRanged = function() return ranged end,
         getSoundRadius = function() return soundRadius end,
         getProjectileCount = function() return projectiles end,
+        getAmmoType = function() return ammo and { getItemKey = function() return ammo end } or nil end,
     }
 end
 S.shotgun = weapon(true, 200, 5)
-S.pistol = weapon(true, 100, 1)
+S.pistol = weapon(true, 100, 1, "Base.Bullets9mm")
+S.pistol45 = weapon(true, 70, 1, "Base.Bullets45")
+S.quiet45 = weapon(true, 20, 1, "Base.Bullets45") -- a mod's suppressed gun
+S.loud45 = weapon(true, 150, 1, "Base.Bullets45") -- a mod's loud gun
+S.gun150 = weapon(true, 150, 1, "Base.556Bullets")
+S.capGun = weapon(true, 30, 1, "Base.CapGunCap")
+S.oddGun = weapon(true, 100, 1, nil) -- a mod's gun without an ammo type
+S.pistol44 = weapon(true, 120, 1, "Base.Bullets44")
 S.axe = weapon(false, 20, 1)
