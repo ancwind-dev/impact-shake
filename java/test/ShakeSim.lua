@@ -5,7 +5,7 @@
 local S = ImpactShakeSim
 local player, setHealth, fire, frames = S.player, S.setHealth, S.fire, S.frames
 
-local function off() return IsoCamera.getShakeOffsetX(0), IsoCamera.getShakeOffsetY(0) end
+local function off() return IsoCamera.getShakeOffsetX(0), IsoCamera.getShakeOffsetY(0) end -- our shake
 local function near(a, b) return math.abs(a - b) < 1e-4 end
 
 fire("OnGameStart")
@@ -15,14 +15,14 @@ local x, y = off()
 assert(x == 0 and y == 0, "camera moved without a reason")
 
 -- another mod's offset must survive our shake
-IsoCamera.setShakeOffset(0, 0.5, -0.25)
+IsoCamera.SetDeferedXY(0.5, -0.25)
 
 local function measure(what, n)
     local peak = 0
     for _ = 1, n do
         frames(1)
         local ox, oy = off()
-        local d = math.max(math.abs(ox - 0.5), math.abs(oy + 0.25))
+        local d = math.max(math.abs(ox), math.abs(oy))
         if d > peak then peak = d end
     end
     return peak
@@ -35,7 +35,7 @@ assert(shotPeak > 0.02, "shot did not shake: " .. shotPeak)
 assert(shotPeak < 0.6, "shot shakes far too much: " .. shotPeak)
 frames(200) -- 3+ s
 x, y = off()
-assert(near(x, 0.5) and near(y, -0.25), "camera not back after shot: " .. x .. ", " .. y)
+assert(x == 0 and y == 0, "camera not back after shot: " .. x .. ", " .. y)
 
 -- pistol is weaker than the shotgun
 fire("OnWeaponSwingHitPoint", player, S.pistol)
@@ -57,12 +57,12 @@ assert(measure("remote", 5) == 0, "remote shot shook")
 -- bleeding (slow) does not shake, a zombie hit (sudden) does
 for _ = 1, 30 do S.addHealth(-0.05); frames(1) end
 x, y = off()
-assert(near(x, 0.5) and near(y, -0.25), "bleeding shook")
+assert(x == 0 and y == 0, "bleeding shook")
 -- fast-forward: big per-frame drains are not hits
 S.gameSpeed = 4
 for _ = 1, 10 do S.addHealth(-1); frames(1) end
 x, y = off()
-assert(near(x, 0.5) and near(y, -0.25), "fast-forward drain shook")
+assert(x == 0 and y == 0, "fast-forward drain shook")
 S.gameSpeed = 1
 frames(1)
 S.addHealth(-12)
@@ -81,6 +81,8 @@ frames(3)
 S.dead = true
 frames(1)
 x, y = off()
-assert(near(x, 0.5) and near(y, -0.25), "camera not restored on death")
+assert(x == 0 and y == 0, "camera not restored on death")
+
+assert(near(IsoCamera.GetDeferedX(), 0.5) and near(IsoCamera.GetDeferedY(), -0.25), "the other mod's offset changed")
 
 return string.format("shotgun peak %.3f, pistol peak %.3f tiles", shotPeak, pistolPeak)

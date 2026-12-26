@@ -128,7 +128,7 @@
   как `ProjectZomboid64.json.impactshake-backup`.
 
 Это **Java-агент** — маленькая программа, которую игра загружает при запуске. Так же подключается,
-например, pzopt. Агент меняет только два класса камеры, `IsoCamera` и `PlayerCamera`, и только в памяти: добавляет несколько методов,
+например, pzopt. Агент меняет только классы камеры `IsoCamera` и `PlayerCamera` и три места, которые её центрируют, и только в памяти: добавляет несколько методов,
 через которые мод сдвигает камеру, и применяет сдвиг, когда игра обновляет камеру. Если с ним что-то не так, игра просто запускается без тряски.
 `Uninstall.bat` убирает и файл, и строку.
 
@@ -136,6 +136,9 @@
 Повторный запуск `Install.bat` всегда ставит его на нужное место. Обновление pzopt нашу строку не трогает.
 С версии 1.1.1 учтена и опция pzopt «Fixed simulation interval»: раньше с ней персонажи при тряске дрожали бы
 относительно земли.
+
+**Другие моды, которые двигают камеру** (например, плавное следование и дыхание камеры в SMB SHADOW): с версии 1.1.2
+тряска прибавляется к их сдвигу, а потом вычитается. Раньше после тряски камера могла остаться сдвинутой.
 
 **Linux / macOS:** установщик только для Windows. Вручную: положить `impactshake-agent.jar` в папку
 `impactshake` внутри папки игры и добавить строку `"-javaagent:impactshake/impactshake-agent.jar"`
@@ -184,21 +187,28 @@ Every player who wants the shake needs it; a server does not.
 
 - **Агент** (`java/src/impactshake/Agent.java`) через `java.lang.classfile` добавляет в `IsoCamera`
   статические методы-переходники в `CameraHooks`. `IsoCamera` открыт для Lua, поэтому методы видны как:
-  - `IsoCamera.getShakeOffsetX(playerIndex)`, `IsoCamera.getShakeOffsetY(playerIndex)`;
-  - `IsoCamera.setShakeOffset(playerIndex, x, y)` — смещение камеры в тайлах (`PlayerCamera.deferedX/Y`,
-    игра это поле только читает при отрисовке);
+  - `IsoCamera.setShakeOffset(playerIndex, x, y)` — наша тряска в тайлах, `0, 0` — тряски нет. Патч сам прибавляет её
+    к `PlayerCamera.deferedX/Y` (игра это поле только читает) и сам убирает;
+  - `IsoCamera.getShakeOffsetX(playerIndex)`, `IsoCamera.getShakeOffsetY(playerIndex)` — тряска, заданная последней;
   - `IsoCamera.getImpactShakeVersion()` — версия патча. Мод требует не ниже `PATCH_VERSION` из `Shake.lua`;
     менять её вместе с `VERSION` в `Agent.java` и `CameraHooks.java`;
   - `GetDeferedX/GetDeferedY/SetDeferedXY` — для совместимости с Viewbob.
 
-  Новое смещение ждёт в `CameraHooks` и попадает в камеру в начале `PlayerCamera.center()`
-  (туда агент вставляет один вызов). Именно там игра считает позицию камеры: в обычной игре `IsoPlayer` сам
-  вызывает `PlayerCamera.update()`, а `IsoCamera.update()` / `updateAll()` работают только на паузе и после смерти. Мир рисуется с позицией, посчитанной при обновлении камеры, а персонажи —
-  прямо с `deferedX/Y`. Если менять поле между обновлениями, они расходятся. В обычной игре камера обновляется
-  каждый кадр, а с `simRateHz` из pzopt — нет.
+  Тряска ждёт в `CameraHooks` и попадает в камеру в начале `PlayerCamera.center()`: там игра считает позицию камеры.
+  Мир рисуется с этой позицией, а персонажи — прямо с `deferedX/Y`. Если менять поле между обновлениями, они
+  расходятся. В обычной игре камера обновляется каждый кадр, а с `simRateHz` из pzopt — нет.
+
+  В начале `PlayerCamera.update()` прошлая тряска вычитается, ещё до `center()`. Моды вроде SMB SHADOW правят
+  `center()` и должны увидеть там своё значение: иначе они примут нашу тряску за новую точку отсчёта, и камера уедет.
+
+  `center()` вызывают и в обход `update()`: `MultiTextureFBO2` (каждый кадр, из `Core.StartFrame`), `SavefileThumbnail`
+  и `VehicleSmooth` из pzopt. Там агент вычитает тряску прямо перед вызовом. Список — `CENTER_CALLERS` в `Agent.java`;
+  если в новой версии игры появится ещё одно такое место, `AgentTest` его назовёт.
+
+  Вставки именно в `PlayerCamera`: в обычной игре `IsoPlayer` сам вызывает `PlayerCamera.update()`, а
+  `IsoCamera.update()` / `updateAll()` работают только на паузе и после смерти.
 - **Lua** (`mod/42/media/lua/client/ImpactShake/`) работает по модели «trauma»:
   события копят травму 0..1, она спадает со временем, смещение = травма² × плавный шум + отдача.
-  Мод меняет только свою долю смещения, доля других модов сохраняется.
   - выстрел — `OnWeaponSwingHitPoint`;
   - удар — `OnWeaponHitCharacter`;
   - урон — резкое падение `getOverallBodyHealth()`, кроме ускорения времени и сна.
@@ -223,8 +233,8 @@ Every player who wants the shake needs it; a server does not.
 
 1. Поднять `modversion` в `mod/42/mod.info`.
 2. Запустить `.\package.ps1`.
-3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.1`, прикрепить
-   `dist\ImpactShake-v1.1.1.zip`, опубликовать.
+3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.2`, прикрепить
+   `dist\ImpactShake-v1.1.2.zip`, опубликовать.
 
 ### Структура
 

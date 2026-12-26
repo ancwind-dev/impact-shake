@@ -9,14 +9,14 @@
 -- trauma^2 times smooth noise, so small hits are subtle and big ones are strong. Gunshots also add
 -- a short kick back from the facing direction.
 --
--- Only our own share of the offset is changed: other mods writing the same offset (e.g. Viewbob)
--- keep theirs.
+-- setShakeOffset sets our share only: the camera patch adds it to the offset and takes it out again, so
+-- other mods that move the camera (e.g. SMB SHADOW, Viewbob) keep theirs.
 
 require "ImpactShake/Options"
 
 local IS = ImpactShake
 
-IS.PATCH_VERSION = 3
+IS.PATCH_VERSION = 4
 
 -- Tuning (tiles, seconds). Settings in Options > Mods scale the event strengths.
 IS.Tuning = {
@@ -57,12 +57,7 @@ local function newState()
         trauma = 0,
         time = 0,
         kickX = 0, kickY = 0,
-        -- While we shake (active): baseX/Y = the offset without our shake (other mods' share),
-        -- writtenX/Y = what the camera held right after our last write. The base is kept here and
-        -- not recomputed from the camera, which stores floats: no rounding drift over time.
-        active = false,
-        baseX = 0, baseY = 0,
-        writtenX = 0, writtenY = 0,
+        active = false, -- the camera holds a shake of ours
         phase = { ZombRandFloat(0, 6.283), ZombRandFloat(0, 6.283), ZombRandFloat(0, 6.283), ZombRandFloat(0, 6.283) },
         lastHealth = nil,
         lastMeleeMs = -100000,
@@ -83,7 +78,7 @@ end
 function IS.isPatchInstalled()
     if patchState == nil then
         patchState = false
-        if IsoCamera and IsoCamera.setShakeOffset and IsoCamera.getShakeOffsetX and IsoCamera.getImpactShakeVersion then
+        if IsoCamera and IsoCamera.setShakeOffset and IsoCamera.getImpactShakeVersion then
             local ok, version = pcall(IsoCamera.getImpactShakeVersion)
             patchState = ok and tonumber(version) ~= nil and tonumber(version) >= IS.PATCH_VERSION
         end
@@ -118,31 +113,10 @@ function IS.addShake(playerIndex, amount, kickX, kickY)
     end
 end
 
--- Offset without our shake. If someone else changed the camera offset since our last write,
--- their change is taken into the base.
-local function updateBase(index, st)
-    local curX = IsoCamera.getShakeOffsetX(index)
-    local curY = IsoCamera.getShakeOffsetY(index)
-    if not st.active then
-        st.baseX, st.baseY = curX, curY
-        return
-    end
-    if curX ~= st.writtenX then st.baseX = st.baseX + (curX - st.writtenX) end
-    if curY ~= st.writtenY then st.baseY = st.baseY + (curY - st.writtenY) end
-end
-
-local function writeOffset(index, st, offX, offY)
-    IsoCamera.setShakeOffset(index, st.baseX + offX, st.baseY + offY)
-    st.writtenX = IsoCamera.getShakeOffsetX(index)
-    st.writtenY = IsoCamera.getShakeOffsetY(index)
-    st.active = true
-end
-
--- Puts the camera back to the base offset and forgets the shake.
+-- Ends the shake: the camera goes back to where it is without us.
 local function release(index, st)
     if st.active then
-        updateBase(index, st)
-        IsoCamera.setShakeOffset(index, st.baseX, st.baseY)
+        IsoCamera.setShakeOffset(index, 0, 0)
         st.active = false
     end
     st.trauma = 0
@@ -272,9 +246,8 @@ local function updatePlayer(index, dt, enabled)
         return
     end
 
-    -- our shake on top of whatever others put there
-    updateBase(index, st)
-    writeOffset(index, st, offX, offY)
+    IsoCamera.setShakeOffset(index, offX, offY)
+    st.active = true
 end
 
 local function onRenderTick()
