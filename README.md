@@ -136,6 +136,10 @@
 Повторный запуск `Install.bat` всегда ставит его на нужное место. Обновление pzopt нашу строку не трогает.
 С версии 1.1.1 учтена и опция pzopt «Fixed simulation interval»: раньше с ней персонажи при тряске дрожали бы
 относительно земли.
+С версии 1.1.4 тряска работает и с опциями «Keep picture», «Whole pixels» (`keepPicture`, `cameraWholePixels`) и
+«Extra frames» (`extraFrames`). До неё с первыми двумя тряски не было совсем, а с третьей камера после выстрелов
+оставалась чуть сдвинутой. Чтобы получить это исправление, запустите `Install.bat` из нового архива: оно в патче камеры,
+а не в папке мода.
 
 **Другие моды, которые двигают камеру** (например, плавное следование и дыхание камеры в SMB SHADOW): с версии 1.1.2
 тряска прибавляется к их сдвигу, а потом вычитается. Раньше после тряски камера могла остаться сдвинутой.
@@ -191,12 +195,16 @@ Every player who wants the shake needs it; a server does not.
     к `PlayerCamera.deferedX/Y` (игра это поле только читает) и сам убирает;
   - `IsoCamera.getShakeOffsetX(playerIndex)`, `IsoCamera.getShakeOffsetY(playerIndex)` — тряска, заданная последней;
   - `IsoCamera.getImpactShakeVersion()` — версия патча. Мод требует не ниже `PATCH_VERSION` из `Shake.lua`;
-    менять её вместе с `VERSION` в `Agent.java` и `CameraHooks.java`;
+    `VERSION` в `Agent.java` и `CameraHooks.java` поднимать при каждом изменении патча, а `PATCH_VERSION` — только если
+    новый Lua не работает со старым патчем: иначе у тех, кто обновил одну папку мода, тряска пропадёт;
   - `GetDeferedX/GetDeferedY/SetDeferedXY` — для совместимости с Viewbob.
 
-  Тряска ждёт в `CameraHooks` и попадает в камеру в начале `PlayerCamera.center()`: там игра считает позицию камеры.
+  Тряска ждёт в `CameraHooks` и попадает в камеру в `PlayerCamera.center()`: там игра считает позицию камеры.
   Мир рисуется с этой позицией, а персонажи — прямо с `deferedX/Y`. Если менять поле между обновлениями, они
   расходятся. В обычной игре камера обновляется каждый кадр, а с `simRateHz` из pzopt — нет.
+
+  Вставка стоит не в самом начале `center()`, а перед вызовом `IsoCamera.getCameraCharacter()`: с `keepPicture` и
+  `cameraWholePixels` pzopt первым делом обнуляет там `deferedX/Y` и стёр бы тряску.
 
   В начале `PlayerCamera.update()` прошлая тряска вычитается, ещё до `center()`. Моды вроде SMB SHADOW правят
   `center()` и должны увидеть там своё значение: иначе они примут нашу тряску за новую точку отсчёта, и камера уедет.
@@ -204,6 +212,9 @@ Every player who wants the shake needs it; a server does not.
   `center()` вызывают и в обход `update()`: `MultiTextureFBO2` (каждый кадр, из `Core.StartFrame`), `SavefileThumbnail`
   и `VehicleSmooth` из pzopt. Там агент вычитает тряску прямо перед вызовом. Список — `CENTER_CALLERS` в `Agent.java`;
   если в новой версии игры появится ещё одно такое место, `AgentTest` его назовёт.
+
+  С `extraFrames` `VehicleSmooth` ещё и запоминает `deferedX/Y` перед кадром, а после кадра возвращает. Тряска за это время
+  меняется, поэтому агент подменяет там чтение и запись на `getPlainX/Y` и `setPlainX/Y`: они работают со сдвигом без тряски.
 
   Вставки именно в `PlayerCamera`: в обычной игре `IsoPlayer` сам вызывает `PlayerCamera.update()`, а
   `IsoCamera.update()` / `updateAll()` работают только на паузе и после смерти.
@@ -233,8 +244,8 @@ Every player who wants the shake needs it; a server does not.
 
 1. Поднять `modversion` в `mod/42/mod.info`.
 2. Запустить `.\package.ps1`.
-3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.3`, прикрепить
-   `dist\ImpactShake-v1.1.3.zip`, опубликовать.
+3. На GitHub: **Releases → Draft a new release**, тег вида `v1.1.4`, прикрепить
+   `dist\ImpactShake-v1.1.4.zip`, опубликовать.
 
 ### Структура
 

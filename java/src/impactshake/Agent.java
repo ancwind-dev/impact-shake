@@ -9,7 +9,9 @@ import java.lang.classfile.CodeElement;
 import java.lang.classfile.CodeTransform;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.MethodTransform;
+import java.lang.classfile.Opcode;
 import java.lang.classfile.TypeKind;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
@@ -18,6 +20,8 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.AccessFlag;
 import java.security.ProtectionDomain;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -27,9 +31,9 @@ import java.util.Set;
  * no longer loads (SecurityException: signer information does not match). Instead this agent adds a few
  * public static methods to IsoCamera while the game loads it. Each one only calls the method of the same
  * name in {@link CameraHooks}. PlayerCamera.update() and center(), where the game works out the camera
- * position, each get one call at their start: the first takes our old shake out of the offset, the second
- * puts the new one in. The few classes that call center() themselves, without update(), take the old shake
- * out right before that call. No game file is modified.
+ * position, take our old shake out of the offset at their start, and center() puts the new one in right
+ * before it uses the offset. The few classes that call center() themselves, without update(), take the old
+ * shake out right before that call. No game file is modified.
  *
  * If IsoCamera cannot be patched the game runs normally, only without shake. If only PlayerCamera cannot,
  * the shake still works, see CameraHooks.setShakeOffset.
@@ -44,6 +48,11 @@ public final class Agent {
      */
     private static final Set<String> CENTER_CALLERS = Set.of(
         "zombie/core/textures/MultiTextureFBO2", "zombie/savefile/SavefileThumbnail", "pzopt/VehicleSmooth");
+    /**
+     * The one of them that also saves the offset before a drawn frame and writes it back after it (pzopt's
+     * "Extra frames"). Our shake changes in between, so what it saves must not have our shake in it.
+     */
+    private static final String OFFSET_SAVER = "pzopt/VehicleSmooth";
     // Not CameraHooks.class: the transformer must not load or link other classes while IsoCamera loads.
     private static final ClassDesc HOOKS = ClassDesc.of("impactshake.CameraHooks");
 
@@ -59,7 +68,7 @@ public final class Agent {
     };
 
     /** Same as CameraHooks.VERSION (not read from there, see HOOKS). */
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
 
     /** True once PlayerCamera.update() and center() call CameraHooks. */
     static volatile boolean cameraHooked;
@@ -95,6 +104,9 @@ public final class Agent {
                 } else if (className != null && CENTER_CALLERS.contains(className)) {
                     try {
                         byte[] patched = patchCenterCalls(bytes);
+                        if (OFFSET_SAVER.equals(className)) {
+                            patched = patchSavedOffset(patched);
+                        }
                         System.out.println("ImpactShake agent: " + className + " patched");
                         return patched;
                     } catch (Throwable t) {
@@ -122,7 +134,7 @@ public final class Agent {
         }));
     }
 
-    /** PlayerCamera with a call to CameraHooks at the start of update() and of center(). */
+    /** PlayerCamera with calls to CameraHooks: the old shake out in update() and center(), the new one in in center(). */
     static byte[] patchPlayerCamera(byte[] bytes) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
@@ -133,15 +145,16 @@ public final class Agent {
         }
         byte[] patched = classFile.transformClass(model, (builder, element) -> {
             if (element instanceof MethodModel method && isPlain(method, "update")) {
-                builder.transformMethod(method, MethodTransform.transformingCode(callAtStart("beforeUpdate")));
+                builder.transformMethod(method, MethodTransform.transformingCode(updateHook()));
             } else if (element instanceof MethodModel method && isPlain(method, "center")) {
-                builder.transformMethod(method, MethodTransform.transformingCode(callAtStart("beforeCenter")));
+                builder.transformMethod(method, MethodTransform.transformingCode(centerHooks(callsGetCameraCharacter(method))));
             } else {
                 builder.with(element);
             }
         });
         ClassModel result = classFile.parse(patched);
-        if (!startsWithHook(result, "update", "beforeUpdate") || !startsWithHook(result, "center", "beforeCenter")) {
+        if (!hookCalls(result, "update").equals(List.of("beforeUpdate"))
+                || !hookCalls(result, "center").equals(List.of("beforeUpdate", "beforeCenter"))) {
             throw new IllegalStateException("the calls were not added");
         }
         return patched;
@@ -169,13 +182,30 @@ public final class Agent {
         return patched;
     }
 
-    /** Puts CameraHooks.hook(this) at the start of a method. */
-    private static CodeTransform callAtStart(String hook) {
+    /** The class with its reads and writes of a camera's deferedX/Y going through CameraHooks, which leaves our shake out. */
+    static byte[] patchSavedOffset(byte[] bytes) {
+        ClassFile classFile = ClassFile.of();
+        return classFile.transformClass(classFile.parse(bytes), ClassTransform.transformingMethodBodies((code, element) -> {
+            if (element instanceof FieldInstruction field && field.owner().asSymbol().equals(PLAYER_CAMERA_DESC)
+                    && (field.name().equalsString("deferedX") || field.name().equalsString("deferedY"))) {
+                String axis = field.name().equalsString("deferedX") ? "X" : "Y";
+                if (field.opcode() == Opcode.GETFIELD) {
+                    code.invokestatic(HOOKS, "getPlain" + axis, MethodTypeDesc.of(ConstantDescs.CD_float, PLAYER_CAMERA_DESC));
+                } else {
+                    code.invokestatic(HOOKS, "setPlain" + axis, MethodTypeDesc.of(ConstantDescs.CD_void, PLAYER_CAMERA_DESC, ConstantDescs.CD_float));
+                }
+            } else {
+                code.with(element);
+            }
+        }));
+    }
+
+    /** CameraHooks.beforeUpdate(this) at the start of update(). */
+    private static CodeTransform updateHook() {
         return new CodeTransform() {
             @Override
             public void atStart(CodeBuilder code) {
-                code.aload(0);
-                code.invokestatic(HOOKS, hook, MethodTypeDesc.of(ConstantDescs.CD_void, PLAYER_CAMERA_DESC));
+                callHook(code, "beforeUpdate");
             }
 
             @Override
@@ -185,18 +215,67 @@ public final class Agent {
         };
     }
 
-    /** Whether the first call in the method is CameraHooks.hook. */
-    private static boolean startsWithHook(ClassModel model, String name, String hook) {
+    /**
+     * CameraHooks.beforeUpdate(this) at the start of center(), and beforeCenter(this) right before center() asks
+     * whom it follows, still ahead of its first use of the offset. Not at the start: with pzopt's "Keep picture"
+     * or "Whole pixels" center() begins by setting the offset to 0, and that would wipe the shake.
+     */
+    private static CodeTransform centerHooks(boolean beforeCharacter) {
+        return new CodeTransform() {
+            private boolean done;
+
+            @Override
+            public void atStart(CodeBuilder code) {
+                callHook(code, "beforeUpdate");
+                done = !beforeCharacter; // no such call in a changed game: the start is the best place left
+                if (done) {
+                    callHook(code, "beforeCenter");
+                }
+            }
+
+            @Override
+            public void accept(CodeBuilder code, CodeElement element) {
+                if (!done && isGetCameraCharacter(element)) {
+                    callHook(code, "beforeCenter");
+                    done = true;
+                }
+                code.with(element);
+            }
+        };
+    }
+
+    private static void callHook(CodeBuilder code, String hook) {
+        code.aload(0);
+        code.invokestatic(HOOKS, hook, MethodTypeDesc.of(ConstantDescs.CD_void, PLAYER_CAMERA_DESC));
+    }
+
+    private static boolean isGetCameraCharacter(CodeElement element) {
+        return element instanceof InvokeInstruction call && call.owner().asInternalName().equals(ISO_CAMERA)
+            && call.name().equalsString("getCameraCharacter") && call.typeSymbol().parameterCount() == 0;
+    }
+
+    private static boolean callsGetCameraCharacter(MethodModel method) {
+        for (CodeElement element : method.code().orElseThrow()) {
+            if (isGetCameraCharacter(element)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The CameraHooks methods a method calls, in order. */
+    private static List<String> hookCalls(ClassModel model, String name) {
+        List<String> hooks = new ArrayList<>();
         for (MethodModel method : model.methods()) {
             if (isPlain(method, name)) {
                 for (CodeElement element : method.code().orElseThrow()) {
-                    if (element instanceof InvokeInstruction call) {
-                        return call.owner().asSymbol().equals(HOOKS) && call.name().equalsString(hook);
+                    if (element instanceof InvokeInstruction call && call.owner().asSymbol().equals(HOOKS)) {
+                        hooks.add(call.name().stringValue());
                     }
                 }
             }
         }
-        return false;
+        return hooks;
     }
 
     /** An instance method of this name without arguments or result. */

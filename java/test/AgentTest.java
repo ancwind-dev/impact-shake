@@ -14,15 +14,24 @@ import zombie.iso.PlayerCamera;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeElement;
+import java.lang.classfile.ClassModel;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.MethodTransform;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
+import java.lang.constant.MethodTypeDesc;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.classfile.Instruction;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -150,6 +159,89 @@ public class AgentTest {
         return count;
     }
 
+    private static final ClassDesc CAMERA = ClassDesc.of("zombie.iso.PlayerCamera");
+
+    static byte[] patch(String method, byte[] bytes) throws Exception {
+        Method patch = Class.forName("impactshake.Agent").getDeclaredMethod(method, byte[].class);
+        patch.setAccessible(true);
+        return (byte[]) patch.invoke(null, (Object) bytes);
+    }
+
+    /**
+     * pzopt's "Keep picture" and "Whole pixels" begin center() with deferedX = deferedY = 0. The game's own
+     * PlayerCamera with the same put in: our shake must go in after it, or there is none.
+     */
+    static void checkOffsetReset() throws Exception {
+        byte[] bytes;
+        try (InputStream in = ClassLoader.getSystemResourceAsStream("zombie/iso/PlayerCamera.class")) { bytes = in.readAllBytes(); }
+        ClassModel game = ClassFile.of().parse(bytes);
+        boolean[] added = {false};
+        byte[] likePzopt = ClassFile.of().transformClass(game, (builder, element) -> {
+            if (element instanceof MethodModel m && m.methodName().equalsString("center")) {
+                builder.transformMethod(m, MethodTransform.transformingCode((code, e) -> {
+                    if (!added[0] && e instanceof InvokeInstruction i && i.name().equalsString("getCameraCharacter")) {
+                        code.aload(0).aload(0).fconst_0().dup_x1().putfield(CAMERA, "deferedY", ConstantDescs.CD_float).putfield(CAMERA, "deferedX", ConstantDescs.CD_float);
+                        added[0] = true;
+                    }
+                    code.with(e);
+                }));
+            } else {
+                builder.with(element);
+            }
+        });
+        check(added[0], "center() no longer calls getCameraCharacter(): find a new place for beforeCenter");
+        List<String> order = new ArrayList<>();
+        for (MethodModel m : ClassFile.of().parse(patch("patchPlayerCamera", likePzopt)).methods()) {
+            if (!m.methodName().equalsString("center")) continue;
+            for (CodeElement e : m.code().orElseThrow()) {
+                if (e instanceof FieldInstruction f && f.name().stringValue().startsWith("defered")) order.add(f.opcode().name() + " " + f.name().stringValue());
+                if (e instanceof InvokeInstruction i) order.add(i.name().stringValue());
+            }
+        }
+        List<String> expected = List.of("beforeUpdate", "PUTFIELD deferedY", "PUTFIELD deferedX", "beforeCenter", "getCameraCharacter");
+        check(order.size() > 5 && order.subList(0, 5).equals(expected), "the shake is not put in after the offset is reset: " + order);
+    }
+
+    /**
+     * pzopt's "Extra frames" (VehicleSmooth) saves the offset before a drawn frame and writes it back after it,
+     * while the shake changes in between. A class that does the same, patched like VehicleSmooth.
+     */
+    static void checkSavedOffset() throws Exception {
+        MethodTypeDesc get = MethodTypeDesc.of(ConstantDescs.CD_float, CAMERA), set = MethodTypeDesc.of(ConstantDescs.CD_void, CAMERA, ConstantDescs.CD_float);
+        int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
+        byte[] saver = ClassFile.of().build(ClassDesc.of("OffsetSaver"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            for (String axis : new String[] {"X", "Y"}) {
+                builder.withMethodBody("get" + axis, get, flags, code -> code.aload(0).getfield(CAMERA, "defered" + axis, ConstantDescs.CD_float).freturn());
+                builder.withMethodBody("set" + axis, set, flags, code -> code.aload(0).fload(1).putfield(CAMERA, "defered" + axis, ConstantDescs.CD_float).return_());
+            }
+        });
+        Class<?> patched = MethodHandles.lookup().defineClass(patch("patchSavedOffset", saver));
+        Method getX = patched.getMethod("getX", PlayerCamera.class), getY = patched.getMethod("getY", PlayerCamera.class);
+        Method setX = patched.getMethod("setX", PlayerCamera.class, float.class), setY = patched.getMethod("setY", PlayerCamera.class, float.class);
+        Method setOffset = IsoCamera.class.getMethod("setShakeOffset", int.class, float.class, float.class);
+        PlayerCamera camera = IsoCamera.cameras[0];
+        float baseX = 0.1f, baseY = -0.7f; // another mod's offset
+        camera.deferedX = baseX;
+        camera.deferedY = baseY;
+        float shake = 0;
+        for (int frame = 0; frame < 6000; frame++) {
+            if (frame % 4 == 0) playerUpdate(0);
+            float x = (float) getX.invoke(null, camera), y = (float) getY.invoke(null, camera);
+            check(x == baseX && y == baseY, "frame " + frame + ": saved " + x + ", " + y + " with our shake in it");
+            camera.center();
+            check(Math.abs(camera.deferedX - (baseX + shake)) < 1e-6 && Math.abs(camera.deferedY - (baseY - shake)) < 1e-6, "frame " + frame + ": no shake in the drawn frame");
+            shake = frame % 180 < 40 ? (float) Math.sin(frame * 0.8) * 0.3f : 0f;
+            setOffset.invoke(null, 0, shake, -shake);
+            setX.invoke(null, camera, x);
+            setY.invoke(null, camera, y);
+        }
+        setOffset.invoke(null, 0, 0f, 0f);
+        playerUpdate(0);
+        check(camera.deferedX == baseX && camera.deferedY == baseY, "left over after the shakes: " + camera.deferedX + ", " + camera.deferedY);
+        camera.deferedX = camera.deferedY = 0f;
+    }
+
     static boolean calls(String owner, String method, String target) throws Exception {
         byte[] bytes;
         try (InputStream in = ClassLoader.getSystemResourceAsStream(owner + ".class")) { bytes = in.readAllBytes(); }
@@ -183,7 +275,7 @@ public class AgentTest {
 
         String lua = String.join("\n",
             "assert(IsoCamera, 'no IsoCamera')",
-            "assert(IsoCamera.getImpactShakeVersion() == 4, 'version')",
+            "assert(IsoCamera.getImpactShakeVersion() == 5, 'version')",
             "IsoCamera.setShakeOffset(1, 0.25, -0.5)",
             "assert(math.abs(IsoCamera.getShakeOffsetX(1) - 0.25) < 1e-6, 'x')",
             "assert(math.abs(IsoCamera.getShakeOffsetY(1) + 0.5) < 1e-6, 'y')",
@@ -226,6 +318,8 @@ public class AgentTest {
         checkPositionMoves();
         checkOtherCameraMod();
         checkDirectCalls();
+        checkOffsetReset();
+        checkSavedOffset();
         System.out.println("AgentTest OK: IsoCamera patched in place, Lua moves the camera offset");
 
         // 2. the mod's own Lua against the patched camera, with a fake player (test/ShakeSim.lua)
